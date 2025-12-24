@@ -13,31 +13,43 @@ impl ToString for Platform {
     }
 }
 
-pub enum Keyword {
-    JapanBudget,
-    JapanPlanner,
-    JapanRestaurant,
+pub enum Subject {
+    Planner,
+    Course,
+    Place,
+    Budget,
+    Restaurant,
+    Accommodation,
+    Shopping,
 }
 
-impl ToString for Keyword {
+impl ToString for Subject {
     fn to_string(&self) -> String {
         match self {
-            Keyword::JapanBudget => "일본여행 예산",
-            Keyword::JapanPlanner => "일본여행 계획표",
-            Keyword::JapanRestaurant => "일본여행 맛집",
+            Subject::Planner => "계획표",
+            Subject::Course => "코스",
+            Subject::Place => "가볼만한 곳",
+            Subject::Budget => "예산", // 경비
+            Subject::Restaurant => "맛집",
+            Subject::Accommodation => "숙소",
+            Subject::Shopping => "쇼핑",
         }
         .into()
     }
 }
 
-impl Keyword {
-    pub fn iter() -> Iter<'static, Keyword> {
-        static KEYWORDS: [Keyword; 3] = [
-            Keyword::JapanBudget,
-            Keyword::JapanPlanner,
-            Keyword::JapanRestaurant,
+impl Subject {
+    pub fn iter() -> Iter<'static, Subject> {
+        static SUBJECTS: [Subject; 7] = [
+            Subject::Planner,
+            Subject::Course,
+            Subject::Place,
+            Subject::Budget,
+            Subject::Restaurant,
+            Subject::Accommodation,
+            Subject::Shopping,
         ];
 
-        KEYWORDS.iter()
+        SUBJECTS.iter()
     }
 }

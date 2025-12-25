@@ -14,7 +14,7 @@ impl ToString for Platform {
 }
 
 pub enum Subject {
-    Planner,
+    Plan,
     Course,
     Place,
     Budget,
@@ -26,7 +26,7 @@ pub enum Subject {
 impl ToString for Subject {
     fn to_string(&self) -> String {
         match self {
-            Subject::Planner => "계획표",
+            Subject::Plan => "일정",
             Subject::Course => "코스",
             Subject::Place => "가볼만한 곳",
             Subject::Budget => "예산", // 경비
@@ -41,7 +41,7 @@ impl ToString for Subject {
 impl Subject {
     pub fn iter() -> Iter<'static, Subject> {
         static SUBJECTS: [Subject; 7] = [
-            Subject::Planner,
+            Subject::Plan,
             Subject::Course,
             Subject::Place,
             Subject::Budget,

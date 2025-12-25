@@ -1,6 +1,8 @@
 pub mod constant;
 pub mod types;
 
+use std::{collections::HashMap, time::Duration};
+
 use crawler::naver_blog::NaverBlogCralwer;
 use repository::{
     article::{ArticleRepository, ArticleRepositoryImpl},
@@ -9,6 +11,7 @@ use repository::{
     country::{CountryRepository, CountryRepositoryImpl},
     platform::{PlatformRepository, PlatformRepositoryImpl},
 };
+use tokio::time;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
@@ -40,16 +43,29 @@ async fn main() {
     let country_repo = CountryRepositoryImpl::new(pool.clone());
     let city_repo = CityRepositoryImpl::new(pool.clone());
 
-    for country in country_repo.find_all().await.unwrap() {
+    let countries = country_repo.find_all().await.unwrap();
+
+    let id2country = countries
+        .iter()
+        .map(|c| (c.id, c.name.clone()))
+        .collect::<HashMap<i16, String>>();
+
+    for country in countries {
         for subject in Subject::iter() {
-            let query = format!("{}여행 {}", &country.name, &subject.to_string());
+            let query = format!("{} 여행 {}", &country.name, &subject.to_string());
             crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
         }
     }
 
     for city in city_repo.find_all().await.unwrap() {
+        let country_name = id2country.get(&city.country_id.unwrap()).unwrap();
         for subject in Subject::iter() {
-            let query = format!("{}여행 {}", &city.name, &subject.to_string());
+            let query = format!(
+                "{} {} 여행 {}",
+                &country_name,
+                &city.name,
+                &subject.to_string()
+            );
             crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
         }
     }
@@ -62,16 +78,26 @@ async fn crawl_datas(
     query: &str,
 ) {
     let mut page = 1;
+    let mut last_page = 0;
+
     loop {
         let post_list = match blog_crawler
-            .get_blogs(&query.to_string(), page, 7, "", "")
+            .get_blogs(&query.to_string(), page, 20, "", "")
             .await
         {
-            Ok(d) => PostList::new(
-                platform,
-                query.to_string().as_str(),
-                d.get_posts().iter().map(|p| p.into()).collect(),
-            ),
+            Ok(d) => {
+                // tracing::info!("Query: {}, total count: {}", query, d.get_total_count());
+                last_page = d.get_total_count() / 3000;
+                if last_page > 1000 {
+                    last_page = last_page / 10;
+                }
+
+                PostList::new(
+                    platform,
+                    query.to_string().as_str(),
+                    d.get_posts().iter().map(|p| p.into()).collect(),
+                )
+            }
             Err(e) => {
                 tracing::error!("Platform: {}, Query: {}", platform, query);
                 tracing::error!("Crawl Error: {:?}", e);
@@ -83,8 +109,10 @@ async fn crawl_datas(
 
         page = page + 1;
 
-        if page > 100 {
+        if page > last_page {
             break;
         }
+
+        time::sleep(Duration::from_secs(1)).await;
     }
 }

@@ -31,6 +31,7 @@ impl Into<NewArticleList> for PostList {
 pub struct Post {
     article_id: String,
     title: String,
+    description: String,
     link: String,
     writer: String,
     writed_at: DateTime<Utc>,
@@ -40,6 +41,7 @@ impl Post {
     pub fn new(
         article_id: &str,
         title: &str,
+        description: &str,
         link: &str,
         writer: &str,
         writed_at: DateTime<Utc>,
@@ -47,6 +49,7 @@ impl Post {
         Self {
             article_id: article_id.into(),
             title: title.into(),
+            description: description.into(),
             link: link.into(),
             writer: writer.into(),
             writed_at,
@@ -62,6 +65,10 @@ impl From<&PostData> for Post {
                 .get_title()
                 .replace("<strong class=\"search_keyword\">", "")
                 .replace("</strong>", ""),
+            description: p
+                .get_contents()
+                .replace("<strong class=\"search_keyword\">", "")
+                .replace("</strong>", ""),
             link: p.get_url().into(),
             // p.get_nickname(), p.get_blog_name()
             writer: p.get_blog_id().into(),
@@ -75,6 +82,7 @@ impl Into<NewArticle> for &Post {
         NewArticle::new(
             &self.article_id,
             &self.title,
+            &self.description,
             &self.link,
             &self.writer,
             self.writed_at,

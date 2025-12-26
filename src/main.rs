@@ -3,12 +3,14 @@ pub mod types;
 
 use std::{collections::HashMap, time::Duration};
 
+use chrono::Utc;
 use crawler::naver_blog::NaverBlogCralwer;
 use repository::{
     article::{ArticleRepository, ArticleRepositoryImpl},
     city::{CityRepository, CityRepositoryImpl},
     config::DatabaseServerConfig,
     country::{CountryRepository, CountryRepositoryImpl},
+    crawl::CrawlCheckRepositoryImpl,
     platform::{PlatformRepository, PlatformRepositoryImpl},
 };
 use tokio::time;
@@ -21,7 +23,6 @@ use crate::{
 
 #[tokio::main]
 async fn main() {
-    // logging
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -42,31 +43,46 @@ async fn main() {
     let article_repo = ArticleRepositoryImpl::new(pool.clone());
     let country_repo = CountryRepositoryImpl::new(pool.clone());
     let city_repo = CityRepositoryImpl::new(pool.clone());
+    let crawl_checker_repo = CrawlCheckRepositoryImpl::new(pool.clone());
 
-    let countries = country_repo.find_all().await.unwrap();
+    loop {
+        // db에서 크롤타임 확인
+        let crawled_at = crawl_checker_repo.get_last_crawl().await.unwrap();
+        let now = Utc::now();
 
-    let id2country = countries
-        .iter()
-        .map(|c| (c.id, c.name.clone()))
-        .collect::<HashMap<i16, String>>();
-
-    for country in countries {
-        for subject in Subject::iter() {
-            let query = format!("{} 여행 {}", &country.name, &subject.to_string());
-            crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
+        if (now - crawled_at).num_days() < 7 {
+            // 10분마다 체크
+            time::sleep(Duration::from_mins(10)).await;
+            continue;
         }
-    }
 
-    for city in city_repo.find_all().await.unwrap() {
-        let country_name = id2country.get(&city.country_id.unwrap()).unwrap();
-        for subject in Subject::iter() {
-            let query = format!(
-                "{} {} 여행 {}",
-                &country_name,
-                &city.name,
-                &subject.to_string()
-            );
-            crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
+        crawl_checker_repo.update().await.unwrap();
+
+        let countries = country_repo.find_all().await.unwrap();
+
+        let id2country = countries
+            .iter()
+            .map(|c| (c.id, c.name.clone()))
+            .collect::<HashMap<i16, String>>();
+
+        for country in countries {
+            for subject in Subject::iter() {
+                let query = format!("{} 여행 {}", &country.name, &subject.to_string());
+                crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
+            }
+        }
+
+        for city in city_repo.find_all().await.unwrap() {
+            let country_name = id2country.get(&city.country_id.unwrap()).unwrap();
+            for subject in Subject::iter() {
+                let query = format!(
+                    "{} {} 여행 {}",
+                    &country_name,
+                    &city.name,
+                    &subject.to_string()
+                );
+                crawl_datas(&blog_crawler, &article_repo, &platform.to_string(), &query).await;
+            }
         }
     }
 }
@@ -78,26 +94,17 @@ async fn crawl_datas(
     query: &str,
 ) {
     let mut page = 1;
-    let mut last_page = 0;
 
     loop {
         let post_list = match blog_crawler
-            .get_blogs(&query.to_string(), page, 20, "", "")
+            .get_blogs(&query.to_string(), page, 20, "week", "recent")
             .await
         {
-            Ok(d) => {
-                // tracing::info!("Query: {}, total count: {}", query, d.get_total_count());
-                last_page = d.get_total_count() / 3000;
-                if last_page > 1000 {
-                    last_page = last_page / 10;
-                }
-
-                PostList::new(
-                    platform,
-                    query.to_string().as_str(),
-                    d.get_posts().iter().map(|p| p.into()).collect(),
-                )
-            }
+            Ok(d) => PostList::new(
+                platform,
+                query.to_string().as_str(),
+                d.get_posts().iter().map(|p| p.into()).collect(),
+            ),
             Err(e) => {
                 tracing::error!("Platform: {}, Query: {}", platform, query);
                 tracing::error!("Crawl Error: {:?}", e);
@@ -108,11 +115,21 @@ async fn crawl_datas(
         article_repo.save_many(post_list.into()).await.ok();
 
         page = page + 1;
+        // time::sleep(Duration::from_secs(1)).await;
+    }
+}
 
-        if page > last_page {
-            break;
-        }
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeZone, Utc};
 
-        time::sleep(Duration::from_secs(1)).await;
+    #[tokio::test]
+    async fn test_sub_days() {
+        let crawled_at = Utc::with_ymd_and_hms(&Utc, 2025, 12, 20, 2, 50, 43).unwrap();
+        let now = Utc::now();
+
+        println!("Now           : {}", now.naive_local());
+        println!("Crawled_at    : {}", crawled_at.naive_local());
+        println!("Days Diff     : {}", (now - crawled_at).num_days());
     }
 }

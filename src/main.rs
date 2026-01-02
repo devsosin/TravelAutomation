@@ -9,7 +9,7 @@ use repository::{
     article::{ArticleRepository, ArticleRepositoryImpl},
     city::{CityRepository, CityRepositoryImpl},
     config::DatabaseServerConfig,
-    country::{CountryRepository, CountryRepositoryImpl},
+    country::{CountryRepository, CountryRepositoryImpl, entity::Country},
     crawl::CrawlCheckRepositoryImpl,
     platform::{PlatformRepository, PlatformRepositoryImpl},
 };
@@ -48,9 +48,8 @@ async fn main() {
     loop {
         // db에서 크롤타임 확인
         let crawled_at = crawl_checker_repo.get_last_crawl().await.unwrap();
-        let now = Utc::now();
 
-        if (now - crawled_at).num_days() < 7 {
+        if (Utc::now() - crawled_at).num_days() < 7 {
             // 10분마다 체크
             time::sleep(Duration::from_mins(10)).await;
             continue;
@@ -58,7 +57,9 @@ async fn main() {
 
         crawl_checker_repo.update().await.unwrap();
 
-        let countries = country_repo.find_all().await.unwrap();
+        let mut countries = country_repo.find_all().await.unwrap();
+        countries.push(Country::new("유럽"));
+        countries.push(Country::new("국내"));
 
         let id2country = countries
             .iter()
@@ -112,10 +113,12 @@ async fn crawl_datas(
             }
         };
 
-        article_repo.save_many(post_list.into()).await.ok();
+        if let Err(e) = article_repo.save_many(post_list.into()).await {
+            tracing::error!("save error: {:?}", e);
+        }
 
         page = page + 1;
-        // time::sleep(Duration::from_secs(1)).await;
+        time::sleep(Duration::from_secs(1)).await;
     }
 }
 
